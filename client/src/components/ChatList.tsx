@@ -6,6 +6,7 @@ import { fileUrl } from '~/lib/api';
 import type { ChatSummary } from '~/types';
 import { formatListTime } from '~/utils/format';
 import { previewOf } from '~/utils/messages';
+import { reactionPreview } from '~/utils/reactions';
 
 type Filter = 'all' | 'unread';
 
@@ -72,7 +73,7 @@ let savedListScrollTop = 0;
 const ChatList = ({ chats, loading, typing = {}, onNewChat }: ChatListProps) => {
 	const navigate = useNavigate();
 	const { chatId } = useParams();
-	const { logout } = useAuth();
+	const { user, logout } = useAuth();
 	const [query, setQuery] = useState('');
 	const [filter, setFilter] = useState<Filter>('all');
 	const listRef = useRef<HTMLDivElement>(null);
@@ -144,7 +145,8 @@ const ChatList = ({ chats, loading, typing = {}, onNewChat }: ChatListProps) => 
 					: shown.map((chat) => {
 							const last = chat.lastMessage;
 							const unread = chat.unreadCount || 0;
-							const mine = !!last && last.senderId !== chat.partner?._id;
+							const reacted = reactionPreview(chat.lastReaction, last, user?._id ?? '', chat.partner?.name || '');
+							const mine = !reacted && !!last && last.senderId !== chat.partner?._id;
 							return (
 								<Row
 									key={chat._id}
@@ -158,7 +160,7 @@ const ChatList = ({ chats, loading, typing = {}, onNewChat }: ChatListProps) => 
 										) : (
 											<>
 												{mine && last && <CheckCheck size={16} className={`shrink-0 ${last.status === 'read' ? 'text-purple-500' : 'text-gray-400'}`} />}
-												<span className={`truncate ${unread ? 'font-medium text-gray-800' : ''}`}>{last ? previewOf(last.content, last.hasAttachments) : 'No messages yet'}</span>
+												<span className={`truncate ${unread ? 'font-medium text-gray-800' : ''}`}>{reacted ?? (last ? previewOf(last.content, last.hasAttachments) : 'No messages yet')}</span>
 											</>
 										)
 									}

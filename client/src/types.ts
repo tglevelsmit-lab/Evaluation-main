@@ -54,10 +54,29 @@ export interface LastMessage {
 	createdAt: string;
 }
 
+/** The newest reaction in a chat, for the chat-list preview */
+export interface LastReaction {
+	user: string;
+	emoji: ReactionEmoji;
+	messageId: string;
+	/** start of the message's text ('📎 Attachment' for a file) */
+	preview: string;
+	at: string;
+}
+
+/** Payload of the `messageReaction` socket event */
+export interface ReactionEvent {
+	chatId: string;
+	messageId: string;
+	reactions: Reaction[];
+	lastReaction: LastReaction | null;
+}
+
 export interface ChatSummary {
 	_id: string;
 	partner: Partner | null;
 	lastActivityAt: string;
+	lastReaction?: LastReaction | null;
 	lastMessage?: LastMessage | null;
 	unreadCount?: number;
 }

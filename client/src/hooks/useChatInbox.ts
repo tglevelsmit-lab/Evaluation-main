@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '~/lib/api';
 import { useAuth } from '~/context/AuthContext';
 import { useSocket, useSocketEvent } from '~/context/SocketContext';
-import type { ChatSummary, Message, MessageStatus } from '~/types';
+import type { ChatSummary, Message, MessageStatus, ReactionEvent } from '~/types';
 
 export const INBOX_KEY = ['chats'];
 
@@ -77,6 +77,11 @@ export const useChatInbox = (openChatId?: string) => {
 		update((chats) =>
 			chats.map((c) => (c._id === chatId && c.lastMessage?._id && messageIds.includes(c.lastMessage._id) ? { ...c, lastMessage: { ...c.lastMessage, status } } : c))
 		)
+	);
+
+	// a reaction changed: the chat-list preview may now show it (or stop showing it). Order and unread count stay as they are.
+	useSocketEvent<ReactionEvent>('messageReaction', ({ chatId, lastReaction }) =>
+		update((chats) => chats.map((c) => (c._id === chatId ? { ...c, lastReaction } : c)))
 	);
 
 	// the chat on screen has no unread messages

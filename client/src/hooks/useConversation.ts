@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '~/lib/api';
 import { useAuth } from '~/context/AuthContext';
 import { useSocket, useSocketEvent } from '~/context/SocketContext';
-import type { Message, MessageStatus, Reaction, ReactionEmoji } from '~/types';
+import type { Message, MessageStatus, Reaction, ReactionEmoji, ReactionEvent } from '~/types';
 import { makeMessageId, mergeMessages } from '~/utils/messages';
+import { withReaction } from '~/utils/reactions';
 import { toast } from 'sonner';
 
 const SEND_TIMEOUT_MS = 10_000;
@@ -106,7 +107,7 @@ export const useConversation = (chatId: string) => {
 		setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, reactions } : m)));
 	}, []);
 
-	useSocketEvent<{ chatId: string; messageId: string; reactions: Reaction[] }>('messageReaction', (e) => {
+	useSocketEvent<ReactionEvent>('messageReaction', (e) => {
 		if (e.chatId === chatId) setReactions(e.messageId, e.reactions);
 	});
 
@@ -116,8 +117,7 @@ export const useConversation = (chatId: string) => {
 			const message = messagesRef.current.find((m) => m._id === messageId);
 			if (!message || !socket) return;
 			const previous = message.reactions ?? [];
-			const others = previous.filter((r) => r.user !== me);
-			setReactions(messageId, emoji ? [...others, { user: me, emoji }] : others);
+			setReactions(messageId, withReaction(previous, me, emoji));
 			socket.timeout(SEND_TIMEOUT_MS).emit('reactMessage', { chatId, messageId, emoji }, (err: Error | null, res?: { ok: boolean; error?: string }) => {
 				if (!err && res?.ok) return;
 				setReactions(messageId, previous);
