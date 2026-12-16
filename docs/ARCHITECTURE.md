@@ -21,7 +21,7 @@
 | Model | Fields |
 | --- | --- |
 | User | name, email, passwordHash, avatarUrl, about, lastSeenAt |
-| Chat | participants[2], pairKey (unique "idA:idB", so a pair has one chat), lastActivityAt |
+| Chat | participants[2], pairKey (unique "idA:idB", so a pair has one chat), lastActivityAt, lastReaction (`{ user, emoji, message, preview, at }` or null, for the chat-list preview) |
 | Message | chat, sender, content (max 4000), attachments[], type (`text`), status (`sent` / `delivered` / `read`), reactions[] (`{ user, emoji }`, at most one per person) |
 
 ## Sending a message
@@ -56,7 +56,7 @@ Client → server
 | `message_delivered` | `{ chatId, messageIds }` | |
 | `messages_read` | `{ chatId, messageIds }` | |
 | `typing` / `stopTyping` | `{ chatId }` | |
-| `reactMessage` | `{ chatId, messageId, emoji }` + ack `{ ok, reactions?, error? }` | sets my reaction; `emoji: null` removes it. Only 👍 ❤️ 😂 😮 😢 🙏 are accepted |
+| `reactMessage` | `{ chatId, messageId, emoji }` + ack `{ ok, reactions?, error? }` | sets my reaction; `emoji: null` removes it. Only 👍 ❤️ 😂 😮 😢 🙏 are accepted; at most 20 per person per 10 s |
 
 Server → client
 
@@ -68,7 +68,7 @@ Server → client
 | `typing` / `stopTyping` | `{ chatId, senderId }` | the other person |
 | `isOnline` | `{ userId, online }` | people who share a chat with that user |
 | `onlineUsers` | `[userId]` | the socket that just connected |
-| `messageReaction` | `{ chatId, messageId, reactions }` | both people's apps (so my other tabs stay in step too) |
+| `messageReaction` | `{ chatId, messageId, reactions, lastReaction }` | both people's apps (so my other tabs stay in step too) |
 
 ## Reactions
 
@@ -85,7 +85,10 @@ reacting app                              server                                
 - **One reaction per person per message.** Reacting again replaces it; picking the same emoji again removes it.
 - The event carries the **whole reaction list**, not a change, so whichever event arrives last is right and two tabs never drift apart.
 - Reactions do not change the message status, the chat order or the unread count. Messages still `sending`/`failed` cannot get reactions (the server has not saved them yet).
-- On screen: hover a bubble and press the smiley (desktop) or hold the bubble (touch). Tapping a reaction under a bubble adds it as yours, or removes it if it is yours.
+- **Chat-list preview:** the chat keeps its newest reaction (`Chat.lastReaction`), shown as `Ben reacted ❤️ to "See you"` until a newer message arrives.
+  Removing that reaction clears it. It does not move the chat up or add to the unread count.
+- **Rate limit:** 20 reactions per person per 10 s (all their tabs together), then the ack says "Too many reactions, please slow down". In memory, so per server process.
+- On screen: hover a bubble and press the smiley (desktop) or hold the bubble (touch). Tapping the reactions under a bubble lists who reacted; your own line removes yours.
 
 ## REST API
 

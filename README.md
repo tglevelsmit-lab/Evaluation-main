@@ -41,7 +41,7 @@ npm run dev            # server on :5050, web app on :5173
 | --- | --- |
 | `npm run dev:memory` | server + web app on an in-memory, seeded database |
 | `npm run dev` | server + web app on the MongoDB from `server/.env` |
-| `npm test` | server integration tests (they start their own in-memory MongoDB) |
+| `npm test` | server integration tests (they start their own in-memory MongoDB), then the web app's unit tests (Vitest) |
 | `npm run typecheck` | TypeScript check of the web app |
 | `npm run build` | production build of the web app |
 
