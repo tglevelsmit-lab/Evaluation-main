@@ -3,9 +3,10 @@ const User = require('../models/user.model');
 const Chat = require('../models/chat.model');
 const env = require('../config/env');
 const { verifyToken } = require('../utils/token');
-const { findChatFor, otherParticipant } = require('../utils/chatAccess');
+const Message = require('../models/message.model');
+const { isId, findChatFor, otherParticipant } = require('../utils/chatAccess');
 const { setIO, userRoom, emitToUser, isOnline } = require('./realtime');
-const { createMessage, advanceStatus } = require('../services/messageService');
+const { createMessage, advanceStatus, setReaction } = require('../services/messageService');
 
 const MAX_LENGTH = 4000;
 
@@ -20,11 +21,13 @@ const partnerIdsOf = async (userId) => {
  *   message_delivered { chatId, messageIds }  my app has these messages
  *   messages_read { chatId, messageIds }      I'm looking at these messages
  *   typing { chatId } / stopTyping { chatId }
+ *   reactMessage { chatId, messageId, emoji }  set my reaction (emoji: null removes it)
  * Socket events (server -> client)
  *   messageSent, newMessageReceived           a message (to the sender's apps / the receiver's apps)
  *   messages_status { chatId, messageIds, status }   ticks changed (to the sender's apps)
  *   typing / stopTyping { chatId, senderId }
  *   isOnline { userId, online }, onlineUsers [ids]
+ *   messageReaction { chatId, messageId, reactions }  a message's reactions changed (to both people's apps)
  */
 const setupSocket = (httpServer) => {
 	const io = new Server(httpServer, {
@@ -63,6 +66,23 @@ const setupSocket = (httpServer) => {
 			} catch (err) {
 				console.error('[socket] newMessage failed:', err.message);
 				reply({ ok: false, error: 'Could not send the message' });
+			}
+		});
+
+		socket.on('reactMessage', async (payload = {}, ack) => {
+			const reply = typeof ack === 'function' ? ack : () => {};
+			try {
+				const emoji = payload.emoji ?? null;
+				if (emoji !== null && !Message.REACTION_EMOJIS.includes(emoji)) return reply({ ok: false, error: 'This reaction is not allowed' });
+				if (!isId(payload.messageId)) return reply({ ok: false, error: 'Invalid message id' });
+				const chat = await findChatFor(payload.chatId, me);
+				if (!chat) return reply({ ok: false, error: 'Chat not found' });
+				const reactions = await setReaction({ chat, userId: me, messageId: payload.messageId, emoji });
+				if (!reactions) return reply({ ok: false, error: 'Message not found' });
+				reply({ ok: true, reactions });
+			} catch (err) {
+				console.error('[socket] reactMessage failed:', err.message);
+				reply({ ok: false, error: 'Could not save the reaction' });
 			}
 		});
 
