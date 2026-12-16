@@ -340,7 +340,14 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 													)}
 												</p>
 											</div>
-											<ReactionSummary reactions={reactions} me={user?._id ?? ''} partnerName={partner?.name || 'User'} onToggle={(emoji) => react(msg._id, emoji)} disabled={!reactable} />
+											<ReactionSummary
+												reactions={reactions}
+												me={user?._id ?? ''}
+												partnerName={partner?.name || 'User'}
+												onRemove={() => react(msg._id, null)}
+												align={isUserMessage ? 'end' : 'start'}
+												disabled={!reactable}
+											/>
 										</div>
 										{reactable && (
 											<ReactionMenu

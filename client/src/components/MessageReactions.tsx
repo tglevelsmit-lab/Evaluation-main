@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { MdOutlineAddReaction } from 'react-icons/md';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '~/components/ui/dropdown-menu';
 import { REACTION_EMOJIS, type Reaction, type ReactionEmoji } from '~/types';
+import { groupReactions } from '~/utils/reactions';
 
 const LONG_PRESS_MS = 450;
 
@@ -162,39 +164,57 @@ interface ReactionSummaryProps {
 	reactions: Reaction[];
 	me: string;
 	partnerName: string;
-	onToggle: (emoji: ReactionEmoji | null) => void;
+	onRemove: () => void;
+	/** which side the list opens on: the sender's side */
+	align: 'start' | 'end';
 	disabled?: boolean;
 }
 
-/** The emojis under a bubble, each with how many people chose it. Tapping one adds it as mine, or removes it if it is mine. */
-export const ReactionSummary = ({ reactions, me, partnerName, onToggle, disabled }: ReactionSummaryProps) => {
+/** The emojis under a bubble with their counts. Tapping it lists who reacted; my own line removes my reaction. */
+export const ReactionSummary = ({ reactions, me, partnerName, onRemove, align, disabled }: ReactionSummaryProps) => {
 	if (!reactions.length) return null;
-	const mine = reactions.find((r) => r.user === me)?.emoji ?? null;
-	const groups = REACTION_EMOJIS.map((emoji) => ({ emoji, people: reactions.filter((r) => r.emoji === emoji) })).filter((g) => g.people.length);
+	const groups = groupReactions(reactions);
+	const label = groups.map((g) => `${g.emoji} ${g.users.length}`).join(', ');
+	// mine first, like the "tap to remove" line in other chat apps
+	const people = [...reactions].sort((a, b) => Number(b.user === me) - Number(a.user === me));
 
 	return (
-		<div className='relative z-10 -mt-2 mx-2 flex flex-wrap gap-1'>
-			{groups.map(({ emoji, people }) => {
-				const names = people.map((p) => (p.user === me ? 'You' : partnerName)).join(', ');
-				const isMine = mine === emoji;
-				return (
-					<button
-						key={emoji}
-						type='button'
-						disabled={disabled}
-						onClick={() => onToggle(isMine ? null : emoji)}
-						title={`${names}${isMine ? ' (tap to remove)' : ''}`}
-						aria-label={`${emoji} ${people.length}: ${names}. ${isMine ? 'Remove my reaction' : `React with ${emoji}`}`}
-						aria-pressed={isMine}
-						className={`flex h-6 items-center gap-0.5 rounded-full border px-1.5 text-sm leading-none shadow-sm transition disabled:cursor-default ${
-							isMine ? 'border-purple-300 bg-purple-50' : 'border-gray-200 bg-white hover:bg-gray-50'
-						}`}
-					>
-						<span>{emoji}</span>
-						{people.length > 1 && <span className='text-[11px] font-medium text-gray-600'>{people.length}</span>}
-					</button>
-				);
-			})}
-		</div>
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild disabled={disabled}>
+				<button
+					type='button'
+					aria-label={`Reactions: ${label}. Show who reacted`}
+					className='relative z-10 -mt-2 mx-2 flex h-6 items-center gap-1 rounded-full border border-gray-200 bg-white px-1.5 text-sm leading-none shadow-sm transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:cursor-default'
+				>
+					{groups.map(({ emoji, users }) => (
+						<span key={emoji} className='flex items-center gap-0.5'>
+							<span>{emoji}</span>
+							{users.length > 1 && <span className='text-[11px] font-medium text-gray-600'>{users.length}</span>}
+						</span>
+					))}
+				</button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align={align} className='w-60 rounded-xl border-gray-200 bg-white p-1.5 shadow-lg'>
+				<DropdownMenuLabel className='text-xs font-medium text-gray-500'>
+					{reactions.length} {reactions.length === 1 ? 'reaction' : 'reactions'}
+				</DropdownMenuLabel>
+				{people.map((r) =>
+					r.user === me ? (
+						<DropdownMenuItem key={r.user} onSelect={onRemove} className='cursor-pointer gap-3 rounded-lg px-2.5 py-2 focus:bg-purple-50'>
+							<span className='text-lg leading-none'>{r.emoji}</span>
+							<span className='flex flex-col'>
+								<span className='font-medium text-gray-900'>You</span>
+								<span className='text-xs text-gray-500'>Tap to remove</span>
+							</span>
+						</DropdownMenuItem>
+					) : (
+						<div key={r.user} className='flex items-center gap-3 px-2.5 py-2 text-sm'>
+							<span className='text-lg leading-none'>{r.emoji}</span>
+							<span className='font-medium text-gray-900'>{partnerName}</span>
+						</div>
+					)
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 };
