@@ -38,8 +38,9 @@ export const useLongPress = (onLongPress: (el: HTMLElement) => void) => {
 		// Android opens its own menu on a long press: ours replaces it
 		onContextMenu: (e: React.MouseEvent) => fired.current && e.preventDefault(),
 		// Lifting the finger after a long press must not send the usual mouse events and click: they would move focus
-		// out of the picker (closing it) or open a link inside the bubble
-		onTouchEnd: (e: React.TouchEvent) => fired.current && e.preventDefault(),
+		// out of the picker (closing it) or open a link inside the bubble. If the finger moved and the page is scrolling, the
+		// event can't be cancelled (and no click follows a scroll anyway), so only cancel when the browser allows it.
+		onTouchEnd: (e: React.TouchEvent) => fired.current && e.cancelable && e.preventDefault(),
 		onClickCapture: (e: React.MouseEvent) => {
 			if (!fired.current) return;
 			fired.current = false;
