@@ -32,10 +32,10 @@ test('a reaction reaches both people live and is still there after a reload', as
 	const ack = await react(b, { chatId, messageId: msgId, emoji: '👍' });
 	assert.equal(ack.ok, true);
 
-	const expected = { chatId, messageId: msgId, reactions: [{ user: bob.user._id, emoji: '👍' }] };
-	assert.deepEqual(await toAnn, expected);
-	assert.deepEqual(await toBob, expected); // Bob's other open apps stay in step too
-	assert.deepEqual(await reactionsOf(ann.token), expected.reactions);
+	const reactions = [{ user: bob.user._id, emoji: '👍' }];
+	const [gotAnn, gotBob] = [await toAnn, await toBob]; // Bob's other open apps stay in step too
+	for (const got of [gotAnn, gotBob]) assert.deepEqual({ chatId: got.chatId, messageId: got.messageId, reactions: got.reactions }, { chatId, messageId: msgId, reactions });
+	assert.deepEqual(await reactionsOf(ann.token), reactions);
 });
 
 test('one reaction per person: reacting again replaces it, and both people can react', async () => {
@@ -105,4 +105,44 @@ test('a participant can react to a message in their other chat', async () => {
 	assert.equal((await react(a, { chatId: otherChatId, messageId: catMsgId, emoji: '🙏' })).ok, true);
 	assert.equal((await toCat).messageId, catMsgId);
 	assert.deepEqual(await reactionsOf(cat.token, catMsgId, otherChatId), [{ user: ann.user._id, emoji: '🙏' }]);
+});
+
+test('the chat list shows the newest reaction, and removing it clears the preview', async () => {
+	const b = await t.socketFor(bob.token);
+	const a = await t.socketFor(ann.token);
+	const live = t.waitFor(a, 'messageReaction');
+	await react(b, { chatId, messageId: msgId, emoji: '😮' });
+	const event = await live;
+	assert.equal(event.lastReaction.user, bob.user._id);
+	assert.equal(event.lastReaction.emoji, '😮');
+	assert.equal(event.lastReaction.messageId, msgId);
+	assert.equal(event.lastReaction.preview, 'react to me');
+
+	const chatInList = async (token) => (await t.api('GET', '/chats', { token })).body.chats.find((c) => c._id === chatId);
+	assert.deepEqual((await chatInList(ann.token)).lastReaction, event.lastReaction); // same after a reload
+
+	// Ann removing *her* reaction does not clear Bob's preview
+	await react(a, { chatId, messageId: msgId, emoji: null });
+	assert.equal((await chatInList(ann.token)).lastReaction.user, bob.user._id);
+	// Bob removing the reaction the preview shows clears it
+	const cleared = t.waitFor(a, 'messageReaction');
+	await react(b, { chatId, messageId: msgId, emoji: null });
+	assert.equal((await cleared).lastReaction, null);
+	assert.equal((await chatInList(bob.token)).lastReaction, null);
+});
+
+test('reactions are rate limited per person, without slowing down anyone else', async () => {
+	const dan = await t.register('Dan');
+	const danChat = (await t.api('POST', '/chats', { token: dan.token, body: { userId: ann.user._id } })).body.chat._id;
+	const danMsg = '65f0000000000000000000a3';
+	const [d1, d2] = [await t.socketFor(dan.token), await t.socketFor(dan.token)]; // two tabs share one allowance
+	await new Promise((r) => d1.emit('newMessage', { chatId: danChat, message: 'spam?', _id: danMsg }, r));
+
+	const acks = await Promise.all(Array.from({ length: 30 }, (_, i) => react(i % 2 ? d1 : d2, { chatId: danChat, messageId: danMsg, emoji: i % 3 ? '👍' : '❤️' })));
+	assert.equal(acks.filter((x) => x.ok).length, 20);
+	assert.match(acks.find((x) => !x.ok).error, /slow down/);
+
+	// Ann is not affected by Dan's limit
+	const a = await t.socketFor(ann.token);
+	assert.equal((await react(a, { chatId: danChat, messageId: danMsg, emoji: '😂' })).ok, true);
 });
