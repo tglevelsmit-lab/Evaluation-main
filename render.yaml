@@ -1,0 +1,23 @@
+# Render blueprint: one web service runs the server and serves the built web app on the same URL.
+# MONGO_URI is asked for when the blueprint is created (for example a free MongoDB Atlas cluster).
+services:
+  - type: web
+    name: vedaz-chat
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_CLIENT
+        value: "true"
+      - key: MONGOMS_DISABLE_POSTINSTALL
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false

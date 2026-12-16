@@ -45,6 +45,14 @@ npm run dev            # server on :5050, web app on :5173
 | `npm run typecheck` | TypeScript check of the web app |
 | `npm run build` | production build of the web app |
 
+## Deploy (one service)
+
+The server can also serve the built web app, so the app, the API and the socket share one URL.
+`render.yaml` is a ready [Render](https://render.com) blueprint: create a Blueprint from this repo and give it a `MONGO_URI`
+(a free MongoDB Atlas cluster works). Anywhere else: `npm ci --include=dev && npm run build`, then start the server with
+`NODE_ENV=production SERVE_CLIENT=true JWT_SECRET=... MONGO_URI=... npm start -w server`.
+Uploaded files are kept on the server's disk, so on a host without a persistent disk they are lost on restart.
+
 ## How it is organised
 
 ```
