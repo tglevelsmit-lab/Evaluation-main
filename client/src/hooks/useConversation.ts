@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '~/lib/api';
 import { useAuth } from '~/context/AuthContext';
 import { useSocket, useSocketEvent } from '~/context/SocketContext';
-import type { Message, MessageStatus } from '~/types';
+import type { Message, MessageStatus, Reaction, ReactionEmoji } from '~/types';
 import { makeMessageId, mergeMessages } from '~/utils/messages';
 import { toast } from 'sonner';
 
@@ -16,6 +16,9 @@ type Pending = { text: string };
  * Sending: the message is shown at once as "sending" with an id made in the browser. The server saves it with the same
  * id and answers with `messageSent` ("sent"). No answer in 10 s -> "failed", and the retry button sends the same id again
  * (the server stores a message id only once, so a retry can never duplicate it).
+ *
+ * Reactions: my choice shows at once; the server answers both people with the message's whole reaction list
+ * (`messageReaction`), which replaces ours. If saving fails, the list goes back to what it was.
  */
 export const useConversation = (chatId: string) => {
 	const { user } = useAuth();
@@ -98,6 +101,31 @@ export const useConversation = (chatId: string) => {
 		if (e.chatId !== chatId) return;
 		setMessages((prev) => mergeMessages(prev, prev.filter((m) => e.messageIds.includes(m._id)).map((m) => ({ ...m, status: e.status }))));
 	});
+
+	const setReactions = useCallback((messageId: string, reactions: Reaction[]) => {
+		setMessages((prev) => prev.map((m) => (m._id === messageId ? { ...m, reactions } : m)));
+	}, []);
+
+	useSocketEvent<{ chatId: string; messageId: string; reactions: Reaction[] }>('messageReaction', (e) => {
+		if (e.chatId === chatId) setReactions(e.messageId, e.reactions);
+	});
+
+	/** Sets my reaction on a message; `null` removes it */
+	const react = useCallback(
+		(messageId: string, emoji: ReactionEmoji | null) => {
+			const message = messagesRef.current.find((m) => m._id === messageId);
+			if (!message || !socket) return;
+			const previous = message.reactions ?? [];
+			const others = previous.filter((r) => r.user !== me);
+			setReactions(messageId, emoji ? [...others, { user: me, emoji }] : others);
+			socket.timeout(SEND_TIMEOUT_MS).emit('reactMessage', { chatId, messageId, emoji }, (err: Error | null, res?: { ok: boolean; error?: string }) => {
+				if (!err && res?.ok) return;
+				setReactions(messageId, previous);
+				toast.error(res?.error || 'Could not save the reaction');
+			});
+		},
+		[socket, chatId, me, setReactions]
+	);
 
 	useSocketEvent<{ chatId: string; senderId: string }>('typing', (e) => {
 		if (e.chatId !== chatId || e.senderId === me) return;
@@ -191,5 +219,5 @@ export const useConversation = (chatId: string) => {
 	}, [socket, chatId]);
 	useEffect(() => () => clearTimeout(stopTimer.current), [chatId]);
 
-	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping };
+	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, react, notifyTyping };
 };
