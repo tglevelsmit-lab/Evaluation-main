@@ -22,7 +22,7 @@
 | --- | --- |
 | User | name, email, passwordHash, avatarUrl, about, lastSeenAt |
 | Chat | participants[2], pairKey (unique "idA:idB", so a pair has one chat), lastActivityAt |
-| Message | chat, sender, content (max 4000), attachments[], type (`text`), status (`sent` / `delivered` / `read`) |
+| Message | chat, sender, content (max 4000), attachments[], type (`text`), status (`sent` / `delivered` / `read`), reactions[] (`{ user, emoji }`, at most one per person) |
 
 ## Sending a message
 
@@ -56,6 +56,7 @@ Client → server
 | `message_delivered` | `{ chatId, messageIds }` | |
 | `messages_read` | `{ chatId, messageIds }` | |
 | `typing` / `stopTyping` | `{ chatId }` | |
+| `reactMessage` | `{ chatId, messageId, emoji }` + ack `{ ok, reactions?, error? }` | sets my reaction; `emoji: null` removes it. Only 👍 ❤️ 😂 😮 😢 🙏 are accepted |
 
 Server → client
 
@@ -67,6 +68,24 @@ Server → client
 | `typing` / `stopTyping` | `{ chatId, senderId }` | the other person |
 | `isOnline` | `{ userId, online }` | people who share a chat with that user |
 | `onlineUsers` | `[userId]` | the socket that just connected |
+| `messageReaction` | `{ chatId, messageId, reactions }` | both people's apps (so my other tabs stay in step too) |
+
+## Reactions
+
+```
+reacting app                              server                                   other person's apps
+ 1. shows my reaction at once
+ 2. emit reactMessage {chatId,messageId,emoji} ─►
+                                           checks I am in the chat and the message is in that chat
+                                           one atomic update: drop my old reaction, add the new one
+                ◄─ messageReaction {whole list} ─┴─ messageReaction {whole list} ─────────►
+ 3. ack not ok (or no answer in 10 s) → my reaction goes back to what it was
+```
+
+- **One reaction per person per message.** Reacting again replaces it; picking the same emoji again removes it.
+- The event carries the **whole reaction list**, not a change, so whichever event arrives last is right and two tabs never drift apart.
+- Reactions do not change the message status, the chat order or the unread count. Messages still `sending`/`failed` cannot get reactions (the server has not saved them yet).
+- On screen: hover a bubble and press the smiley (desktop) or hold the bubble (touch). Tapping a reaction under a bubble adds it as yours, or removes it if it is yours.
 
 ## REST API
 
@@ -93,5 +112,5 @@ All routes except register/login need `Authorization: Bearer <token>`. Sockets s
 ## Where to hook in
 
 - New message kinds: `Message.type` enum, `messageDto.js`, `MessageBubble.tsx`.
-- Anything that changes a message after sending (edit, delete, react): a new socket event to the other person, plus REST/socket handler that checks the sender and the chat.
+- Anything that changes a message after sending (edit, delete, react): a new socket event (reactions: `setReaction` in `messageService.js`) to the other person, plus REST/socket handler that checks the sender and the chat.
 - The inbox preview: `listChats` in `chat.controller.js` and `applyMessage` in `useChatInbox.ts`.
