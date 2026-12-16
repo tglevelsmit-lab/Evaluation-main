@@ -6,9 +6,13 @@ const { verifyToken } = require('../utils/token');
 const Message = require('../models/message.model');
 const { isId, findChatFor, otherParticipant } = require('../utils/chatAccess');
 const { setIO, userRoom, emitToUser, isOnline } = require('./realtime');
+const { createRateLimiter } = require('../utils/rateLimit');
 const { createMessage, advanceStatus, setReaction } = require('../services/messageService');
 
 const MAX_LENGTH = 4000;
+// Plenty for a person tapping reactions; stops a script from flooding both people's screens
+const REACTIONS_PER_WINDOW = 20;
+const REACTION_WINDOW_MS = 10_000;
 
 const partnerIdsOf = async (userId) => {
 	const chats = await Chat.find({ participants: userId }, { participants: 1 }).lean();
@@ -27,9 +31,10 @@ const partnerIdsOf = async (userId) => {
  *   messages_status { chatId, messageIds, status }   ticks changed (to the sender's apps)
  *   typing / stopTyping { chatId, senderId }
  *   isOnline { userId, online }, onlineUsers [ids]
- *   messageReaction { chatId, messageId, reactions }  a message's reactions changed (to both people's apps)
+ *   messageReaction { chatId, messageId, reactions, lastReaction }  a message's reactions changed (to both people's apps)
  */
 const setupSocket = (httpServer) => {
+	const allowReaction = createRateLimiter({ limit: REACTIONS_PER_WINDOW, windowMs: REACTION_WINDOW_MS });
 	const io = new Server(httpServer, {
 		cors: { origin: env.clientOrigins, credentials: true },
 		// A frozen app is dropped after at most ~25 s, so events stop going to dead sockets
@@ -72,6 +77,7 @@ const setupSocket = (httpServer) => {
 		socket.on('reactMessage', async (payload = {}, ack) => {
 			const reply = typeof ack === 'function' ? ack : () => {};
 			try {
+				if (!allowReaction(me)) return reply({ ok: false, error: 'Too many reactions, please slow down' });
 				const emoji = payload.emoji ?? null;
 				if (emoji !== null && !Message.REACTION_EMOJIS.includes(emoji)) return reply({ ok: false, error: 'This reaction is not allowed' });
 				if (!isId(payload.messageId)) return reply({ ok: false, error: 'Invalid message id' });
