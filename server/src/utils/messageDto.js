@@ -16,4 +16,7 @@ const toMessageDto = (m) => {
 	};
 };
 
-module.exports = { toMessageDto, toReactionsDto };
+// Chat.lastReaction on the wire (null when there is none)
+const toLastReactionDto = (r) => (r?.user ? { user: String(r.user), emoji: r.emoji, messageId: String(r.message), preview: r.preview || '', at: r.at } : null);
+
+module.exports = { toMessageDto, toReactionsDto, toLastReactionDto };

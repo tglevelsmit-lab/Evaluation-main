@@ -6,6 +6,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const HttpError = require('../utils/httpError');
 const { isId, requireChatFor, otherParticipant } = require('../utils/chatAccess');
 const { isOnline } = require('../socket/realtime');
+const { toLastReactionDto } = require('../utils/messageDto');
 
 const partnerFields = 'name avatarUrl about lastSeenAt';
 
@@ -15,6 +16,7 @@ const withPartner = (chat, viewerId, extra = {}) => {
 		_id: String(chat._id),
 		partner: partner ? { ...partner.toJSON(), online: isOnline(partner._id) } : null,
 		lastActivityAt: chat.lastActivityAt,
+		lastReaction: toLastReactionDto(chat.lastReaction),
 		createdAt: chat.createdAt,
 		...extra,
 	};
